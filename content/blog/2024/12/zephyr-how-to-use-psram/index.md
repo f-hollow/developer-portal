@@ -36,6 +36,48 @@ west blobs fetch hal_espressif
 
 The examples in this article were built with Zephyr v4.5 and run on an ESP32-S3 board with an 8 MB octal PSRAM.
 
+## How to set up PSRAM in Zephyr
+
+Setting up PSRAM in Zephyr involves two steps. The devicetree declares how much PSRAM the board has, and Kconfig enables the PSRAM support and selects how it is accessed.
+
+### Declare the PSRAM Size in Devicetree
+
+Every ESP32 SoC devicetree with PSRAM support provides a `psram0` node whose `size` property is zero by default. Since Zephyr v4.5, the board declares its flash and PSRAM sizes itself, because they depend on the module or SiP part soldered on the board and not on the SoC. The per-module devicetree include files used by earlier releases are gone, so an overlay that includes one of them, such as `esp32s3_wroom_n8r2.dtsi`, no longer builds. The [Zephyr v4.5 migration guide](https://docs.zephyrproject.org/4.5.0/releases/migration-guide-4.5.html) explains how to update such an overlay.
+
+The `esp32s3_devkitc` board does not declare a PSRAM, because the ESP32-S3-DevKitC-1 ships with several module variants, some of them without PSRAM. If your board does not declare the PSRAM, or declares a different size than your module has, add a devicetree overlay to your application. For an ESP32-S3-DevKitC-1 with an ESP32-S3-WROOM-1-N8R8 module, the overlay `boards/esp32s3_devkitc_procpu.overlay` contains the following node.
+
+```c
+&psram0 {
+	size = <DT_SIZE_M(8)>;
+};
+```
+
+### Enable PSRAM in Kconfig
+
+Enable `CONFIG_ESP_SPIRAM=y` in `prj.conf` (it is disabled by default on most boards, so declaring the size in devicetree is not enough). When `ESP_SPIRAM` is enabled, `SHARED_MULTI_HEAP` is enabled by default as well.
+
+If your module does not use the default interface mode or clock speed (quad SPI at 40 MHz on all SoCs except ESP32-P4), set them as well. For the ESP32-S3 with an 8 MB octal PSRAM used in the examples below, `prj.conf` includes:
+
+```ini
+CONFIG_ESP_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+```
+
+### Use the PSRAM Snippets
+
+Zephyr v4.5 also provides snippets that apply common PSRAM settings through the `-S` option of `west build`. The `espressif-psram-2M`, `espressif-psram-4M` and `espressif-psram-8M` snippets declare the PSRAM size and enable `ESP_SPIRAM`. The `espressif-psram-reloc` snippet enables `ESP_SPIRAM`, `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` but declares no size. The `espressif-psram-wifi` snippet enables both Wi-Fi PSRAM options described later in this article, but it neither enables `ESP_SPIRAM` nor declares a size. Combine either of them with a size snippet, as the `hello_world` example later in this article does. The snippets do not select the PSRAM mode or speed, so add those options on the command line when your module needs them.
+
+### Confirm PSRAM at Boot
+
+Once flashed, the bootloader log confirms that Zephyr detected and initialized the PSRAM:
+
+```text
+I (esp_psram): Found 8MB PSRAM device
+I (esp_psram): Speed: 80MHz
+```
+
 ## Getting Started
 
 PSRAM stands for pseudo-static random-access memory. It is a type of dynamic random-access memory (DRAM) that includes additional circuitry to refresh its memory cells automatically, whereas conventional DRAM relies on an external memory controller for refresh. This additional circuitry keeps the cost of PSRAM close to that of DRAM while providing the ease of use of static random-access memory (SRAM).
@@ -82,11 +124,7 @@ Depending on the SoC, Zephyr accesses the PSRAM in quad, octal or 16-line mode, 
 
 ## How to Set Up PSRAM in Zephyr
 
-Setting up PSRAM in Zephyr takes two steps. The devicetree declares how much PSRAM the board has, and Kconfig enables the PSRAM support and selects how it is accessed.
-
-### Declare the PSRAM Size in Devicetree
-
-Every ESP32 SoC devicetree with PSRAM support provides a `psram0` node whose `size` property is zero by default. Since Zephyr v4.5, the board declares its flash and PSRAM sizes itself, because they depend on the module or SiP part soldered on the board and not on the SoC. The per-module devicetree include files used by earlier releases are gone, so an overlay that includes one of them, such as `esp32s3_wroom_n8r2.dtsi`, no longer builds. The [Zephyr v4.5 migration guide](https://docs.zephyrproject.org/4.5.0/releases/migration-guide-4.5.html) explains how to update such an overlay.
+### Boards with Preconfigured PSRAM Size
 
 Many Espressif boards already set the size. The table below lists Espressif boards in Zephyr v4.5 that declare a PSRAM. A few of them, such as `esp32_ethernet_kit` and `esp32s3_eye`, also enable `ESP_SPIRAM` by default.
 
@@ -105,15 +143,7 @@ Many Espressif boards already set the size. The table below lists Espressif boar
 
 The `esp32_devkitc` entry assumes the ESP32-DevKitC variant with an ESP32-WROVER-E module, because the variant with an ESP32-WROOM-32E module has no PSRAM, and only the lower 4 MB of the 8 MB part are mapped on the ESP32. The ESP32-P4X-Function-EV-Board carries 32 MB of in-package PSRAM, but the Zephyr v4.5 devicetree of `esp32p4x_function_ev_board` still declares only 8 MB, so declare 32 MB in an overlay to make all of it available to the application.
 
-The `esp32s3_devkitc` board does not declare a PSRAM, because the ESP32-S3-DevKitC-1 ships with several module variants, some of them without PSRAM. If your board does not declare the PSRAM, or declares a different size than your module has, add a devicetree overlay to your application. For an ESP32-S3-DevKitC-1 with an ESP32-S3-WROOM-1-N8R8 module, the overlay `boards/esp32s3_devkitc_procpu.overlay` contains the following node.
-
-```c
-&psram0 {
-	size = <DT_SIZE_M(8)>;
-};
-```
-
-The `CONFIG_ESP_SPIRAM_SIZE` option takes its default value from this property, and the build fails if the data placed in PSRAM does not fit in that size. If the devicetree declares more PSRAM than the part has, the build succeeds and the boot only prints `External RAM size is less than configured.` before it carries on, so make sure the declared size matches your module.
+The `CONFIG_ESP_SPIRAM_SIZE` option takes its default value from the devicetree `size` property, and the build fails if the data placed in PSRAM does not fit in that size. If the devicetree declares more PSRAM than the part has, the build succeeds and the boot only prints `External RAM size is less than configured.` before it carries on, so make sure the declared size matches your module.
 
 ### Configure PSRAM with Kconfig
 
@@ -149,10 +179,6 @@ The Kconfig options related to PSRAM are defined in [soc/espressif/common/Kconfi
 ***ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS*** takes a space-separated list of libraries or object files, such as `libapp.a` or `main.c.obj`, whose `.bss` sections are placed in PSRAM instead of internal RAM.
 
 On the ESP32, a few more options set the GPIOs used for the PSRAM clock, chip select and WP lines when they differ from the defaults of the ESP32-D0WD, ESP32-D2WD and ESP32-PICO chips.
-
-### Use the PSRAM Snippets
-
-Zephyr v4.5 also provides snippets that apply common PSRAM settings through the `-S` option of `west build`. The `espressif-psram-2M`, `espressif-psram-4M` and `espressif-psram-8M` snippets declare the PSRAM size and enable `ESP_SPIRAM`. The `espressif-psram-reloc` snippet enables `ESP_SPIRAM`, `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` but declares no size. The `espressif-psram-wifi` snippet enables both Wi-Fi PSRAM options described later in this article, but it neither enables `ESP_SPIRAM` nor declares a size. Combine either of them with a size snippet, as the `hello_world` example later in this article does. The snippets do not select the PSRAM mode or speed, so add those options on the command line when your module needs them.
 
 ## Using PSRAM for Dynamic Memory Allocation
 
