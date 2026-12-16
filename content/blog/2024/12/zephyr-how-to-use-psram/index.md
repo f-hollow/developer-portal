@@ -45,6 +45,8 @@ In simplified terms, PSRAM, the MMU, and the CPU interact as follows:
 - When the CPU accesses uncached data, it is automatically loaded from PSRAM into the data cache.
 - When the CPU modifies cached data, the updated contents are written back to PSRAM.
 
+Because the CPU reaches PSRAM over a serial bus through the cache rather than directly, access is slower than internal SRAM—especially on cache misses.
+
 ## How to set up PSRAM in Zephyr
 
 Setting up PSRAM in Zephyr involves two steps. The devicetree declares how much PSRAM the board has, and Kconfig enables the PSRAM support and selects how it is accessed.
@@ -99,7 +101,7 @@ On the ESP32-S3, external PSRAM is mapped in the `0x3c000000`–`0x3dffffff` ran
 
 ## What to Place in PSRAM
 
-PSRAM can hold several kinds of data and code, and an application can use more than one of them:
+PSRAM can hold several kinds of data and code, and an application can use more than one of them. Every placement below trades internal SRAM savings for PSRAM's slower, cached access, so keep latency-sensitive data in internal SRAM:
 
 | Placed&nbsp;in&nbsp;PSRAM | Configuration / API | Main constraint or hazard |
 |:----------|:--------------------|:--------------------------|
