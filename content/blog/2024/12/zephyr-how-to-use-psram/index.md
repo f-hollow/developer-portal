@@ -14,7 +14,7 @@ summary: "This article shows how to enable the external PSRAM available on many 
 
 Although ESP32 SoCs typically feature a few hundred kilobytes of internal SRAM, some embedded IoT applications require substantially more RAM—for example, applications with sophisticated graphical user interfaces, large data volumes, or complex data processing. To meet these demands, Espressif provides modules and SoCs with external PSRAM.
 
-We will explore this on Zephyr v4.5.0, with an ESP32-S3 board that has 8 MB of octal PSRAM. The article has three parts. First we enable PSRAM in Zephyr. Then we look at what can be placed in that memory: a heap, static buffers, thread stacks, code and read-only data fetched from PSRAM instead of flash, and the buffers of the Wi-Fi and network stacks. The last part is a reference for the hardware and the configuration.
+We will explore this on Zephyr v4.5.0, with an ESP32-S3 board that has 8 MB of octal PSRAM. Along the way we cover what PSRAM is, how to enable it in Zephyr, and what an application can place in that memory: a heap, static buffers, thread stacks, code and read-only data fetched from PSRAM instead of flash, and the buffers of the Wi-Fi and network stacks. Hardware details and further configuration options are collected in a reference at the end.
 
 ## Installing Zephyr
 
@@ -97,18 +97,18 @@ I (esp_psram): Speed: 80MHz
 
 On the ESP32-S3, external PSRAM is mapped in the `0x3c000000`–`0x3dffffff` range, whereas internal SRAM sits in `0x3fc88000`–`0x3fcfffff`; the samples below use those addresses to verify where each allocation landed.
 
-## Choosing a Technique
+## What to Place in PSRAM
 
-Each technique places a different kind of data or code in PSRAM. Choose the ones that fit your application's memory profile:
+PSRAM can hold several kinds of data and code, and an application can use more than one of them:
 
-| Technique | Configuration / API | Main constraint or hazard |
+| Placed&nbsp;in&nbsp;PSRAM | Configuration / API | Main constraint or hazard |
 |:----------|:--------------------|:--------------------------|
 | [Dynamic memory allocation](#using-psram-for-dynamic-memory-allocation) | `ESP_SPIRAM` + `SHARED_MULTI_HEAP` (`ESP_SPIRAM_HEAP_SIZE`, default 1 MB) | Heap region is reserved at build time and must fit in the declared PSRAM size |
-| [Static buffers](#adding-psram-to-your-esp32-memory-map) | `__attribute__((section(".ext_ram.bss")))` or `.ext_ram_noinit.*` | `.ext_ram.bss` is zeroed at boot; use `.ext_ram_noinit.*` to skip zeroing for large buffers |
+| [Static buffers](#placing-static-buffers-in-psram) | `__attribute__((section(".ext_ram.bss")))` or `.ext_ram_noinit.*` | `.ext_ram.bss` is zeroed at boot; use `.ext_ram_noinit.*` to skip zeroing for large buffers |
 | [Library `.bss`](#relocate-the-bss-of-whole-libraries) | `ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS` | Relocates all zero-initialized data of the listed libraries or object files |
 | [Thread stacks](#placing-thread-stacks-in-psram) | `Z_KERNEL_STACK_DEFINE_IN()` with `.ext_ram.bss` | Kernel-internal `Z_` macro; can hang the system during flash access unless mitigated |
 | [Code and read-only data](#running-code-from-psram-instead-of-flash) | `SPIRAM_FETCH_INSTRUCTIONS` + `SPIRAM_RODATA` (`-S espressif-psram-reloc`) | ESP32-S2 and ESP32-S3 only; adds internal RAM overhead and shares PSRAM bandwidth with data |
-| [Wi-Fi and network buffers](#letting-esp32-wi-fi-use-psram) | `ESP32_WIFI_NET_ALLOC_SPIRAM`, `ESP_WIFI_HEAP_SPIRAM` (`-S espressif-psram-wifi`) | Requires `hal_espressif` blobs; `ESP32_WIFI_NET_ALLOC_SPIRAM` alone leaves Wi-Fi dynamic allocations in internal RAM |
+| [Wi-Fi and network buffers](#placing-wi-fi-and-network-buffers-in-psram) | `ESP32_WIFI_NET_ALLOC_SPIRAM`, `ESP_WIFI_HEAP_SPIRAM` (`-S espressif-psram-wifi`) | Requires `hal_espressif` blobs; `ESP32_WIFI_NET_ALLOC_SPIRAM` alone leaves Wi-Fi dynamic allocations in internal RAM |
 
 ### Constraints and Hazards
 
@@ -226,7 +226,7 @@ I (esp_psram): SPI SRAM memory test OK
 
 The block address `0x3c020060` lies in the address range where the ESP32-S3 maps the external RAM, and the sample finishes successfully, so the memory allocated from PSRAM was written and read back without any issues.
 
-## Adding PSRAM to Your ESP32 Memory Map
+## Placing Static Buffers in PSRAM
 
 Once `ESP_SPIRAM` is enabled, the linker creates an output section called `.ext_ram.data` in PSRAM. Global variables declared with `__attribute__((section(".ext_ram.bss")))` are placed in this section and zeroed during startup, like regular `.bss` variables. Large buffers that do not need to be zeroed, such as frame buffers, can use a section whose name starts with `.ext_ram_noinit.`, for example `__attribute__((section(".ext_ram_noinit.my_buffer")))`, which also skips the zeroing time at boot.
 
@@ -451,7 +451,7 @@ Hello World! esp32s3_devkitc/esp32s3/procpu
 
 The log confirms that the instructions and the read-only data were copied to PSRAM and mapped there. Zephyr v4.5 keeps its own flash-operation code in IRAM with or without these options. An application can still save internal RAM by moving its own `IRAM_ATTR` functions back to flash. `IRAM_ATTR` is the attribute that places a function in internal instruction RAM, so that it can run while the flash cache is disabled, and with both options enabled that is no longer needed.
 
-## Letting ESP32 Wi-Fi Use PSRAM
+## Placing Wi-Fi and Network Buffers in PSRAM
 
 Another way to save internal SRAM is to enable `ESP32_WIFI_NET_ALLOC_SPIRAM`, which moves the uninitialized data of the Wi-Fi driver and of the network stack, including the network packet and buffer pools, to PSRAM. The dynamic allocations of the Wi-Fi driver stay in internal RAM unless `ESP_WIFI_HEAP_SPIRAM` is also selected, which makes the driver allocate from the PSRAM shared multi-heap. The `espressif-psram-wifi` snippet enables both options, while the example below enables only `ESP32_WIFI_NET_ALLOC_SPIRAM`.
 
@@ -654,7 +654,7 @@ PSRAM can also hold external code compiled as position-independent code (PIC), w
 
 ## Final Thoughts
 
-Enabling PSRAM in Zephyr is a two-step setup, and each placement strategy trades internal SRAM savings against its own constraints. Use the summary in [Choosing a Technique](#choosing-a-technique) to pick the options that match your application, and consult [Reference](#reference) when adapting the configuration to another ESP32 SoC or custom hardware.
+Enabling PSRAM in Zephyr is a two-step setup, and each way of using that memory trades internal SRAM savings against its own constraints. Use the summary in [What to Place in PSRAM](#what-to-place-in-psram) to pick the options that match your application, and consult [Reference](#reference) when adapting the configuration to another ESP32 SoC or custom hardware.
 
 ## References
 
