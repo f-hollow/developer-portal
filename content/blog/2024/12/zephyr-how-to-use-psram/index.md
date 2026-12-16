@@ -125,6 +125,8 @@ PSRAM can hold several kinds of data and code, and an application can use more t
 
 ## Using PSRAM for Dynamic Memory Allocation
 
+Use dynamic allocation when buffer sizes are not known at compile time or when memory needs to be allocated and freed at runtime. The trade-off is that allocations come from a fixed pool of `ESP_SPIRAM_HEAP_SIZE` bytes (1 MB by default, not the entire PSRAM chip) and can fail if the pool is exhausted or fragmented.
+
 PSRAM memory blocks can be made available to applications through Zephyr's shared multi-heap library. The shared multi-heap memory pool manager uses the multi-heap allocator to manage a set of reserved memory regions with different capabilities and attributes. When `ESP_SPIRAM` and `SHARED_MULTI_HEAP` are enabled, Zephyr initializes the PSRAM during early startup, maps it into the data address space, initializes the shared multi-heap framework and adds a PSRAM region of `ESP_SPIRAM_HEAP_SIZE` bytes to the pool.
 
 An application that needs a memory block from PSRAM calls `shared_multi_heap_alloc()` with `SMH_REG_ATTR_EXTERNAL` as the attribute, and receives an address that points to a block inside PSRAM. If the block must be aligned, the application calls `shared_multi_heap_aligned_alloc()` instead.
@@ -230,6 +232,8 @@ The block address `0x3c020060` lies in the address range where the ESP32-S3 maps
 
 ## Placing Static Buffers in PSRAM
 
+Use static placement for large, fixed-size buffers (such as frame buffers) that live for the entire program without runtime allocation overhead. The trade-off is that the memory is reserved permanently and cannot be freed.
+
 Once `ESP_SPIRAM` is enabled, the linker creates an output section called `.ext_ram.data` in PSRAM. Global variables declared with `__attribute__((section(".ext_ram.bss")))` are placed in this section and zeroed during startup, like regular `.bss` variables. Large buffers that do not need to be zeroed, such as frame buffers, can use a section whose name starts with `.ext_ram_noinit.`, for example `__attribute__((section(".ext_ram_noinit.my_buffer")))`, which also skips the zeroing time at boot.
 
 The overlay is the same as in the previous example, and `prj.conf` contains the following lines.
@@ -315,7 +319,7 @@ This time the log has no `SPI SRAM memory test OK` line, because `ESP_SPIRAM_MEM
 
 ### Relocate the .bss of Whole Libraries
 
-Adding a section attribute to every variable is not practical for third-party code. The `ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS` option moves the whole `.bss` of the listed libraries or object files to PSRAM instead. The following line in `prj.conf` would place every zero-initialized variable of the application library in PSRAM.
+Adding a section attribute to every variable is not practical for third-party code. The `ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS` option moves the whole `.bss` of the listed libraries or object files to PSRAM instead. The trade-off is that it relocates every zero-initialized variable in those files—including small, frequently accessed ones that would otherwise stay in faster internal SRAM. The following line in `prj.conf` would place every zero-initialized variable of the application library in PSRAM.
 
 ```ini
 CONFIG_ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS="libapp.a"
@@ -323,7 +327,7 @@ CONFIG_ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS="libapp.a"
 
 ## Placing Thread Stacks in PSRAM
 
-Thread stacks can also live in PSRAM. One way to do this is to define the stack with `Z_KERNEL_STACK_DEFINE_IN()` and pass `__attribute__((section(".ext_ram.bss")))` as its third parameter, `lsect`. Before doing so, review the flash-cache hang risk, mitigations, and internal `Z_` macro caveat in [Constraints and Hazards](#constraints-and-hazards).
+Placing large thread stacks in PSRAM frees scarce internal SRAM for data that needs faster access. One way to do this is to define the stack with `Z_KERNEL_STACK_DEFINE_IN()` and pass `__attribute__((section(".ext_ram.bss")))` as its third parameter, `lsect`. Before doing so, review the flash-cache hang risk, mitigations, and internal `Z_` macro caveat in [Constraints and Hazards](#constraints-and-hazards).
 
 The following sample shows how to place a Zephyr thread stack in PSRAM. The overlay is the same as in the previous examples, and `prj.conf` contains the following lines.
 
