@@ -34,8 +34,6 @@ The Espressif Wi-Fi and Bluetooth drivers depend on binary blobs that are not pa
 west blobs fetch hal_espressif
 ```
 
-The examples in this article were built with Zephyr v4.5 and run on an ESP32-S3 board with an 8 MB octal PSRAM.
-
 ## How to set up PSRAM in Zephyr
 
 Setting up PSRAM in Zephyr involves two steps. The devicetree declares how much PSRAM the board has, and Kconfig enables the PSRAM support and selects how it is accessed.
@@ -601,7 +599,7 @@ For what happens when the declared PSRAM size does not match the hardware, see [
 
 The Kconfig options related to PSRAM are defined in [soc/espressif/common/Kconfig.spiram](https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/soc/espressif/common/Kconfig.spiram). The main options are described below.
 
-***ESP_SPIRAM*** enables support for the external PSRAM chip. It is disabled by default on most boards, so declaring the PSRAM in devicetree is not enough and the application must enable this option. When it is enabled, [SHARED_MULTI_HEAP](#using-psram-for-dynamic-memory-allocation) is enabled by default as well.
+***ESP_SPIRAM*** enables support for external PSRAM and enables [SHARED_MULTI_HEAP](#using-psram-for-dynamic-memory-allocation) by default. See [Enable PSRAM in Kconfig](#enable-psram-in-kconfig).
 
 ***ESP_SPIRAM_HEAP_SIZE*** sets the size of the PSRAM region managed by the shared multi-heap. The default is 1 MB.
 
@@ -622,13 +620,11 @@ The Kconfig options related to PSRAM are defined in [soc/espressif/common/Kconfi
 | `SPIRAM_SPEED_120M` | 120 MHz     | Quad mode on ESP32-S3 and ESP32-C5 with a 120 MHz flash            |
 | `SPIRAM_SPEED_200M` | 200 MHz     | ESP32-P4 (default)                                                 |
 
-***SPIRAM_FETCH_INSTRUCTIONS*** copies the instructions from flash to PSRAM during startup and executes them from there. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default.
-
-***SPIRAM_RODATA*** copies the read-only data from flash to PSRAM during startup. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default. The section [Running Code from PSRAM Instead of Flash](#running-code-from-psram-instead-of-flash) explains what enabling both options changes.
+***SPIRAM_FETCH_INSTRUCTIONS*** and ***SPIRAM_RODATA*** copy instructions and read-only data from flash to PSRAM at startup (ESP32-S2 and ESP32-S3, disabled by default). See [Running Code from PSRAM Instead of Flash](#running-code-from-psram-instead-of-flash).
 
 ***SPIRAM_ECC_ENABLE*** enables the error-correcting code of the memory SPI controller when accessing PSRAM. See [Constraints and Hazards](#constraints-and-hazards) for supported SoCs and the capacity reserved by ECC.
 
-***ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS*** takes a space-separated list of libraries or object files, such as `libapp.a` or `main.c.obj`, whose `.bss` sections are placed in PSRAM instead of internal RAM.
+***ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS*** relocates the `.bss` sections of listed libraries or object files to PSRAM. See [Relocate the .bss of Whole Libraries](#relocate-the-bss-of-whole-libraries).
 
 On the ESP32, a few more options set the GPIOs used for the PSRAM clock, chip select and WP lines when they differ from the defaults of the ESP32-D0WD, ESP32-D2WD and ESP32-PICO chips.
 
@@ -658,7 +654,7 @@ PSRAM can also hold external code compiled as position-independent code (PIC), w
 
 ## Final Thoughts
 
-Throughout this article, we explored several strategies for using PSRAM with Zephyr on ESP32 SoCs. We used it for dynamic memory allocation, placed static buffers and thread stacks in the memory map, ran code from PSRAM instead of flash, and let the Wi-Fi and network stacks keep their buffers there.
+Enabling PSRAM in Zephyr is a two-step setup, and each placement strategy trades internal SRAM savings against its own constraints. Use the summary in [Choosing a Technique](#choosing-a-technique) to pick the options that match your application, and consult [Reference](#reference) when adapting the configuration to another ESP32 SoC or custom hardware.
 
 ## References
 
