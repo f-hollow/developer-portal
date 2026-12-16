@@ -69,7 +69,15 @@ CONFIG_ESP32S3_DATA_CACHE_64KB=y
 
 Zephyr v4.5 also provides snippets that apply common PSRAM settings through the `-S` option of `west build`. The `espressif-psram-2M`, `espressif-psram-4M` and `espressif-psram-8M` snippets declare the PSRAM size and enable `ESP_SPIRAM`. The `espressif-psram-reloc` snippet enables `ESP_SPIRAM`, `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` but declares no size. The `espressif-psram-wifi` snippet enables both Wi-Fi PSRAM options described later in this article, but it neither enables `ESP_SPIRAM` nor declares a size. Combine either of them with a size snippet, as the `hello_world` example later in this article does. The snippets do not select the PSRAM mode or speed, so add those options on the command line when your module needs them.
 
-### Confirm PSRAM at Boot
+### Build, Flash, and Confirm PSRAM at Boot
+
+For the standalone samples in this article, build, flash, and open the serial console with:
+
+```sh
+west build -b esp32s3_devkitc/esp32s3/procpu <project folder path> --pristine
+west flash
+west espressif monitor
+```
 
 Once flashed, the bootloader log confirms that Zephyr detected and initialized the PSRAM:
 
@@ -77,6 +85,8 @@ Once flashed, the bootloader log confirms that Zephyr detected and initialized t
 I (esp_psram): Found 8MB PSRAM device
 I (esp_psram): Speed: 80MHz
 ```
+
+On the ESP32-S3, external PSRAM is mapped in the `0x3c000000`–`0x3dffffff` range, whereas internal SRAM sits in `0x3fc88000`–`0x3fcfffff`; the samples below use those addresses to verify where each allocation landed.
 
 ## What Is PSRAM?
 
@@ -186,25 +196,7 @@ int main(void)
 }
 ```
 
-To build the application for the `ESP32-S3-DevKitC-1` board, run the following command.
-
-```sh
-west build -b esp32s3_devkitc/esp32s3/procpu <project folder path> --pristine
-```
-
-This command creates a directory called `build`, which contains the binary of the sample along with the intermediate files produced during the build.
-
-To flash the binary to the board, run the following command.
-
-```sh
-west flash
-```
-
-To open a console and see the log messages produced by the sample, run the following command.
-
-```sh
-west espressif monitor
-```
+Build, flash, and monitor the sample as shown in [Build, Flash, and Confirm PSRAM at Boot](#build-flash-and-confirm-psram-at-boot).
 
 Here are the messages printed by the sample. The logs in this article were captured on a board with an ESP32-S3-WROOM-2-N32R8V module, which carries an 8 MB octal PSRAM that runs at 1.8 V instead of 3.3 V, and a 32 MB octal flash. That board also needs `CONFIG_ESPTOOLPY_OCT_FLASH=y`, and the logs omit the flash lines that differ from the quad flash of the ESP32-S3-WROOM-1-N8R8. On an N8R8 module, the `VCC` line reports `3V` instead of `1.8V`.
 
@@ -289,13 +281,7 @@ int main(void)
 }
 ```
 
-To build the application for the `ESP32-S3-DevKitC-1` board, run the following command.
-
-```sh
-west build -b esp32s3_devkitc/esp32s3/procpu <project folder path> --pristine
-```
-
-Before we move on, let's take a look at the `.ext_ram.data` section in the `build/zephyr/zephyr.map` file.
+After building the sample, take a look at the `.ext_ram.data` section in the `build/zephyr/zephyr.map` file.
 
 ```text
 .ext_ram.data   0x3c020000   0x180000
@@ -317,21 +303,9 @@ Before we move on, let's take a look at the `.ext_ram.data` section in the `buil
 
 The map shows how the section is laid out. The `psram_vector` array starts at `0x3c020000`, inside the region where the ESP32-S3 maps the external PSRAM, and takes 512 KB. Right after the `.bss` data, the linker reserves a 1 MB window for the shared multi-heap, the default `ESP_SPIRAM_HEAP_SIZE`. The linker reserves this window whenever `ESP_SPIRAM` is enabled.
 
-Now let's flash the binary to the board and observe the messages from the sample.
-
-```sh
-west flash
-west espressif monitor
-```
+After flashing, the console prints:
 
 ```text
-I (soc_init): ESP Simple boot
-...
-I (boot): libc heap size 331 kB.
-...
-I (MSPI Timing): Enter psram timing tuning
-I (esp_psram): Found 8MB PSRAM device
-I (esp_psram): Speed: 80MHz
 *** Booting Zephyr OS build v4.5.0 ***
 [00:00:00.000,000] <inf> psram_sample: Sample started, psram_vector at 0x3c020000
 [00:00:00.035,000] <inf> psram_sample: Sample finished successfully
@@ -398,24 +372,9 @@ int main(void)
 }
 ```
 
-To build, flash and see the sample log, run the following commands.
-
-```sh
-west build -b esp32s3_devkitc/esp32s3/procpu <project folder path> --pristine
-west flash
-west espressif monitor
-```
-
-Here is the log printed by the board.
+After building and flashing, the console prints:
 
 ```text
-I (soc_init): ESP Simple boot
-...
-I (boot): libc heap size 342 kB.
-...
-I (MSPI Timing): Enter psram timing tuning
-I (esp_psram): Found 8MB PSRAM device
-I (esp_psram): Speed: 80MHz
 *** Booting Zephyr OS build v4.5.0 ***
 my_tstack: 0x3c020000
 1 - Hello World! - esp32s3_devkitc/esp32s3/procpu
@@ -454,10 +413,7 @@ rtc_reserved_seg:           0 B         24 B      0.00%
 ```
 
 ```text
-I (soc_init): ESP Simple boot
-...
 I (boot): libc heap size 346 kB.
-...
 *** Booting Zephyr OS build v4.5.0 ***
 Hello World! esp32s3_devkitc/esp32s3/procpu
 ```
@@ -486,13 +442,8 @@ rtc_reserved_seg:           0 B         24 B      0.00%
 ```
 
 ```text
-I (soc_init): ESP Simple boot
-...
 I (boot): libc heap size 341 kB.
 ...
-I (MSPI Timing): Enter psram timing tuning
-I (esp_psram): Found 8MB PSRAM device
-I (esp_psram): Speed: 80MHz
 I (mmu_psram): Read only data copied and mapped to SPIRAM
 I (mmu_psram): Instructions copied and mapped to SPIRAM
 I (esp_psram): SPI SRAM memory test OK
@@ -512,19 +463,12 @@ To check the results, let's build `zephyr/samples/net/wifi/shell` first with `ES
 
 ```sh
 west build -b esp32s3_devkitc/esp32s3/procpu -S espressif-psram-8M zephyr/samples/net/wifi/shell --pristine -- -DCONFIG_SPIRAM_MODE_OCT=y -DCONFIG_SPIRAM_SPEED_80M=y -DCONFIG_ESP32S3_DATA_CACHE_64KB=y -DCONFIG_NET_DEBUG_NET_PKT_ALLOC=y
-west flash
-west espressif monitor
 ```
 
 The following session connects to an access point and shows where the network stack allocated its memory.
 
 ```console
-I (soc_init): ESP Simple boot
-...
 I (boot): libc heap size 200 kB.
-...
-I (esp_psram): Found 8MB PSRAM device
-I (esp_psram): Speed: 80MHz
 ...
 *** Booting Zephyr OS build v4.5.0 ***
 uart:~$ wifi connect -s <SSID> -k 1 -p <PASSPHRASE>
@@ -558,19 +502,12 @@ memory		Status	Pool	Function alloc -> freed
 
 ```sh
 west build -b esp32s3_devkitc/esp32s3/procpu -S espressif-psram-8M zephyr/samples/net/wifi/shell --pristine -- -DCONFIG_SPIRAM_MODE_OCT=y -DCONFIG_SPIRAM_SPEED_80M=y -DCONFIG_ESP32S3_DATA_CACHE_64KB=y -DCONFIG_ESP32_WIFI_NET_ALLOC_SPIRAM=y -DCONFIG_NET_DEBUG_NET_PKT_ALLOC=y
-west flash
-west espressif monitor
 ```
 
 The same session with this build gives the following output.
 
 ```console
-I (soc_init): ESP Simple boot
-...
 I (boot): libc heap size 225 kB.
-...
-I (esp_psram): Found 8MB PSRAM device
-I (esp_psram): Speed: 80MHz
 ...
 *** Booting Zephyr OS build v4.5.0 ***
 uart:~$ wifi connect -s <SSID> -k 1 -p <PASSPHRASE>
