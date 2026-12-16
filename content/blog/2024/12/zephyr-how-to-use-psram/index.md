@@ -36,7 +36,16 @@ west blobs fetch hal_espressif
 
 ## What is PSRAM?
 
-PSRAM (pseudo-static random-access memory) bridges the gap between SRAM and DRAM. SRAM is fast and simple to use, but expensive per megabyte—which is why ESP32 SoCs only include a few hundred kilobytes of it. Conventional DRAM is much cheaper and denser, but requires an external memory controller to periodically refresh its cells. PSRAM is DRAM with built-in self-refresh circuitry, offering DRAM-like cost and capacity with the simplicity of SRAM.
+PSRAM (pseudo-static random-access memory) bridges the gap between SRAM (static RAM) and DRAM (dynamic RAM). PSRAM is a type of DRAM that includes additional circuitry to refresh its memory cells automatically, so using PSRAM is as simple as using SRAM. The table below shows why PSRAM is a practical choice to expand the on-chip SRAM:
+
+|  | Internal SRAM | DRAM | PSRAM |
+|---|---|---|---|
+| Cost | $$$ | $ | $ |
+| Capacity | Hundreds of KB | \* | Megabytes |
+| Speed | Fastest | \* | Slower |
+| Ease of use | Ready to use | Needs a controller | Ready to use |
+
+\* An ESP32 does not use ordinary DRAM for its external RAM.
 
 PSRAM is typically accessible through high-speed serial buses, and some ESP32 SoCs can communicate with PSRAM and map its contents into the CPU's virtual memory space through a memory management unit (MMU).
 
@@ -45,7 +54,7 @@ In simplified terms, PSRAM, the MMU, and the CPU interact as follows:
 - When the CPU accesses uncached data, it is automatically loaded from PSRAM into the data cache.
 - When the CPU modifies cached data, the updated contents are written back to PSRAM.
 
-Because the CPU reaches PSRAM over a serial bus through the cache rather than directly, access is slower than internal SRAM—especially on cache misses.
+Cache misses are the slowest case, because the line has to be loaded from PSRAM over the serial bus.
 
 ## How to set up PSRAM in Zephyr
 
