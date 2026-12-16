@@ -34,6 +34,17 @@ The Espressif Wi-Fi and Bluetooth drivers depend on binary blobs that are not pa
 west blobs fetch hal_espressif
 ```
 
+## What Is PSRAM?
+
+PSRAM (pseudo-static random-access memory) bridges the gap between SRAM and DRAM. SRAM is fast and simple to use, but expensive per megabyte—which is why ESP32 SoCs only include a few hundred kilobytes of it. Conventional DRAM is much cheaper and denser, but requires an external memory controller to periodically refresh its cells. PSRAM is DRAM with built-in self-refresh circuitry, offering DRAM-like cost and capacity with the simplicity of SRAM.
+
+PSRAM is typically accessible through high-speed serial buses, and some ESP32 SoCs can communicate with PSRAM and map its contents into the CPU's virtual memory space through a memory management unit (MMU).
+
+In simplified terms, PSRAM, the MMU, and the CPU interact as follows:
+
+- When the CPU accesses uncached data, it is automatically loaded from PSRAM into the data cache.
+- When the CPU modifies cached data, the updated contents are written back to PSRAM.
+
 ## How to set up PSRAM in Zephyr
 
 Setting up PSRAM in Zephyr involves two steps. The devicetree declares how much PSRAM the board has, and Kconfig enables the PSRAM support and selects how it is accessed.
@@ -85,17 +96,6 @@ I (esp_psram): Speed: 80MHz
 ```
 
 On the ESP32-S3, external PSRAM is mapped in the `0x3c000000`–`0x3dffffff` range, whereas internal SRAM sits in `0x3fc88000`–`0x3fcfffff`; the samples below use those addresses to verify where each allocation landed.
-
-## What Is PSRAM?
-
-PSRAM stands for pseudo-static random-access memory. It is a type of dynamic random-access memory (DRAM) that includes additional circuitry to refresh its memory cells automatically, whereas conventional DRAM relies on an external memory controller for refresh. This additional circuitry keeps the cost of PSRAM close to that of DRAM while providing the ease of use of static random-access memory (SRAM).
-
-PSRAM is typically accessible through high-speed serial buses, and some ESP32 SoCs can communicate with PSRAM and map its contents into the CPU's virtual memory space through a memory management unit (MMU).
-
-In simplified terms, PSRAM, the MMU, and the CPU interact as follows:
-
-- When the CPU accesses uncached data, it is automatically loaded from PSRAM into the data cache.
-- When the CPU modifies cached data, the updated contents are written back to PSRAM.
 
 ## Choosing a Technique
 
