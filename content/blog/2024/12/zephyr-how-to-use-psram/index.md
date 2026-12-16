@@ -120,7 +120,7 @@ Although Espressif offers modules with PSRAM across various ESP32 SoC series, so
 
 On the ESP32-S2, ESP32-S3, ESP32-C5 and ESP32-C61, the PSRAM shares the data I/O and clock lines with the external flash memory and has its own chip-select line (for example, see the [ESP32-S3 Chip Datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf#cd-pins-mapping-flash)). On the ESP32-D0WD and ESP32-D2WD, the PSRAM shares the data lines with the flash but uses separate GPIOs for its clock and chip select. On the ESP32-PICO, the PSRAM also shares the clock with the flash, and only the chip select is separate. The datasheet of the respective SoC explains how to connect the PSRAM lines. On the ESP32-P4, the PSRAM sits in the chip package and uses a memory bus of its own, so there are no PSRAM lines to connect.
 
-Depending on the SoC, Zephyr accesses the PSRAM in quad, octal or 16-line mode, as shown in the table above. Each SoC series also has a limit on the PSRAM capacity it can manage. The ESP32-S3, for example, can manage PSRAMs of up to 32 MB, while the ESP32 can map at most 4 MB at a time.
+Depending on the SoC, Zephyr accesses the PSRAM in quad, octal or 16-line mode, as shown in the table above. For per-SoC capacity and mapping limits, see [Constraints and Hazards](#constraints-and-hazards).
 
 ## How to Set Up PSRAM in Zephyr
 
@@ -143,7 +143,7 @@ Many Espressif boards already set the size. The table below lists Espressif boar
 
 The `esp32_devkitc` entry assumes the ESP32-DevKitC variant with an ESP32-WROVER-E module, because the variant with an ESP32-WROOM-32E module has no PSRAM, and only the lower 4 MB of the 8 MB part are mapped on the ESP32. The ESP32-P4X-Function-EV-Board carries 32 MB of in-package PSRAM, but the Zephyr v4.5 devicetree of `esp32p4x_function_ev_board` still declares only 8 MB, so declare 32 MB in an overlay to make all of it available to the application.
 
-The `CONFIG_ESP_SPIRAM_SIZE` option takes its default value from the devicetree `size` property, and the build fails if the data placed in PSRAM does not fit in that size. If the devicetree declares more PSRAM than the part has, the build succeeds and the boot only prints `External RAM size is less than configured.` before it carries on, so make sure the declared size matches your module.
+For what happens when the declared PSRAM size does not match the hardware, see [Constraints and Hazards](#constraints-and-hazards).
 
 ### Configure PSRAM with Kconfig
 
@@ -174,11 +174,35 @@ The Kconfig options related to PSRAM are defined in [soc/espressif/common/Kconfi
 
 ***SPIRAM_RODATA*** copies the read-only data from flash to PSRAM during startup. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default. The section [Running Code from PSRAM Instead of Flash](#running-code-from-psram-instead-of-flash) explains what enabling both options changes.
 
-***SPIRAM_ECC_ENABLE*** enables the error-correcting code of the memory SPI controller when accessing PSRAM. It is available on the ESP32-C5, ESP32-C61, ESP32-P4 and on the ESP32-S3 in octal mode. When enabled, 1/16 of the PSRAM is reserved for the error-correcting code, or 1/8 on the ESP32-C5 and ESP32-C61.
+***SPIRAM_ECC_ENABLE*** enables the error-correcting code of the memory SPI controller when accessing PSRAM. See [Constraints and Hazards](#constraints-and-hazards) for supported SoCs and the capacity reserved by ECC.
 
 ***ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS*** takes a space-separated list of libraries or object files, such as `libapp.a` or `main.c.obj`, whose `.bss` sections are placed in PSRAM instead of internal RAM.
 
 On the ESP32, a few more options set the GPIOs used for the PSRAM clock, chip select and WP lines when they differ from the defaults of the ESP32-D0WD, ESP32-D2WD and ESP32-PICO chips.
+
+## Choosing a Technique
+
+Each technique places a different kind of data or code in PSRAM. Choose the ones that fit your application's memory profile:
+
+| Technique | Configuration / API | Main constraint or hazard |
+|:----------|:--------------------|:--------------------------|
+| [Dynamic memory allocation](#using-psram-for-dynamic-memory-allocation) | `ESP_SPIRAM` + `SHARED_MULTI_HEAP` (`ESP_SPIRAM_HEAP_SIZE`, default 1 MB) | Heap region is reserved at build time and must fit in the declared PSRAM size |
+| [Static buffers](#adding-psram-to-your-esp32-memory-map) | `__attribute__((section(".ext_ram.bss")))` or `.ext_ram_noinit.*` | `.ext_ram.bss` is zeroed at boot; use `.ext_ram_noinit.*` to skip zeroing for large buffers |
+| [Library `.bss`](#relocate-the-bss-of-whole-libraries) | `ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS` | Relocates all zero-initialized data of the listed libraries or object files |
+| [Thread stacks](#placing-thread-stacks-in-psram) | `Z_KERNEL_STACK_DEFINE_IN()` with `.ext_ram.bss` | Kernel-internal `Z_` macro; can hang the system during flash access unless mitigated |
+| [Code and read-only data](#running-code-from-psram-instead-of-flash) | `SPIRAM_FETCH_INSTRUCTIONS` + `SPIRAM_RODATA` (`-S espressif-psram-reloc`) | ESP32-S2 and ESP32-S3 only; adds internal RAM overhead and shares PSRAM bandwidth with data |
+| [Wi-Fi and network buffers](#letting-esp32-wi-fi-use-psram) | `ESP32_WIFI_NET_ALLOC_SPIRAM`, `ESP_WIFI_HEAP_SPIRAM` (`-S espressif-psram-wifi`) | Requires `hal_espressif` blobs; `ESP32_WIFI_NET_ALLOC_SPIRAM` alone leaves Wi-Fi dynamic allocations in internal RAM |
+
+### Constraints and Hazards
+
+> [!WARNING]
+> Think carefully before placing a thread stack in PSRAM. While the flash is being read, written or erased, the flash cache is disabled and the PSRAM is not accessible either, so a thread that uses a PSRAM stack at that moment can hang the system without printing any error.
+
+- **Flash access with PSRAM thread stacks**: By default a flash operation runs in the context of the thread that requested it, so a thread whose stack lives in PSRAM must not access the flash, directly or through subsystems such as settings, NVS or a file system. Two options avoid this restriction. Enabling `ESP_FLASH_ASYNC` moves flash operations to the system work queue, or to a dedicated work queue when `ESP_FLASH_ASYNC_WORK` is also enabled, and both keep their stacks in internal RAM. On the ESP32-S2 and ESP32-S3, enabling both `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` keeps the cache enabled during plain flash operations, as described in [Running Code from PSRAM Instead of Flash](#running-code-from-psram-instead-of-flash), although encrypted flash reads still disable it.
+- **Internal stack macro**: `Z_KERNEL_STACK_DEFINE_IN()` carries the `Z_` prefix, which marks it as internal to the Zephyr kernel, so it may change between releases.
+- **Declared size mismatch**: The `CONFIG_ESP_SPIRAM_SIZE` option takes its default value from the devicetree `size` property, and the build fails if the data placed in PSRAM does not fit in that size. If the devicetree declares more PSRAM than the part has, the build succeeds and the boot only prints `External RAM size is less than configured.` before it carries on, so make sure the declared size matches your module.
+- **ECC capacity overhead**: When `SPIRAM_ECC_ENABLE` is enabled (available on the ESP32-C5, ESP32-C61, ESP32-P4 and on the ESP32-S3 in octal mode), 1/16 of the PSRAM is reserved for the error-correcting code, or 1/8 on the ESP32-C5 and ESP32-C61.
+- **SoC mapping limits**: Each SoC series has a limit on the PSRAM capacity it can manage. The ESP32-S3, for example, can manage PSRAMs of up to 32 MB, while the ESP32 can map at most 4 MB at a time.
 
 ## Using PSRAM for Dynamic Memory Allocation
 
@@ -416,12 +440,7 @@ CONFIG_ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS="libapp.a"
 
 ## Placing Thread Stacks in PSRAM
 
-Thread stacks can also live in PSRAM. One way to do this is to define the stack with `Z_KERNEL_STACK_DEFINE_IN()` and pass `__attribute__((section(".ext_ram.bss")))` as its third parameter, `lsect`. Note that the `Z_` prefix marks this macro as internal to the Zephyr kernel, so it may change between releases.
-
-> [!WARNING]
-> Think carefully before placing a thread stack in PSRAM. While the flash is being read, written or erased, the flash cache is disabled and the PSRAM is not accessible either, so a thread that uses a PSRAM stack at that moment can hang the system without printing any error.
-
-By default a flash operation runs in the context of the thread that requested it, so a thread whose stack lives in PSRAM must not access the flash, directly or through subsystems such as settings, NVS or a file system. Two options avoid this restriction. Enabling `ESP_FLASH_ASYNC` moves flash operations to the system work queue, or to a dedicated work queue when `ESP_FLASH_ASYNC_WORK` is also enabled, and both keep their stacks in internal RAM. On the ESP32-S2 and ESP32-S3, enabling both `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` keeps the cache enabled during plain flash operations, as described in the next section, although encrypted flash reads still disable it.
+Thread stacks can also live in PSRAM. One way to do this is to define the stack with `Z_KERNEL_STACK_DEFINE_IN()` and pass `__attribute__((section(".ext_ram.bss")))` as its third parameter, `lsect`. Before doing so, review the flash-cache hang risk, mitigations, and internal `Z_` macro caveat in [Constraints and Hazards](#constraints-and-hazards).
 
 The following sample shows how to place a Zephyr thread stack in PSRAM. The overlay is the same as in the previous examples, and `prj.conf` contains the following lines.
 
