@@ -12,20 +12,20 @@ summary: "This article shows how to enable the external PSRAM available on many 
 > [!NOTE]
 > The Kconfig options, devicetree properties, board names, build outputs and console logs shown here were all taken from Zephyr v4.5.0, and other Zephyr versions may differ.
 
-Although ESP32 SoCs typically feature a few hundred kilobytes of internal SRAM, some embedded IoT applications need much more RAM than that. Applications with sophisticated graphical user interfaces, large data volumes or complex data processing are common examples. To meet these demands, Espressif provides modules and SoCs with external PSRAM.
+Although ESP32 SoCs typically feature a few hundred kilobytes of internal SRAM, some embedded IoT applications require substantially more RAM—for example, applications with sophisticated graphical user interfaces, large data volumes, or complex data processing. To meet these demands, Espressif provides modules and SoCs with external PSRAM.
 
-In this article, you will learn how to configure Zephyr so that your application can take full advantage of the PSRAM available on ESP32 modules. We will explore several strategies for using this memory. PSRAM can back dynamic memory allocation, hold static buffers and thread stacks placed in the memory map, run code instead of flash, and hold the buffers of the Wi-Fi and network stacks.
+We will explore this on Zephyr v4.5.0, with an ESP32-S3 board that has 8 MB of octal PSRAM. The article has three parts. First we enable PSRAM in Zephyr. Then we look at what can be placed in that memory: a heap, static buffers, thread stacks, code and read-only data fetched from PSRAM instead of flash, and the buffers of the Wi-Fi and network stacks. The last part is a reference for the hardware and the configuration.
 
 ## Getting Started
 
-Before we start, let's first understand what PSRAM stands for and what it really is. The acronym PSRAM stands for pseudo-static random-access memory. It is a type of dynamic random-access memory (DRAM) that includes additional circuitry to refresh its memory cells automatically, whereas a plain DRAM relies on an external memory controller for that refresh. This additional circuitry keeps the cost of PSRAM close to that of DRAM while giving it the ease of use of static random-access memory (SRAM).
+PSRAM stands for pseudo-static random-access memory. It is a type of dynamic random-access memory (DRAM) that includes additional circuitry to refresh its memory cells automatically, whereas conventional DRAM relies on an external memory controller for refresh. This additional circuitry keeps the cost of PSRAM close to that of DRAM while providing the ease of use of static random-access memory (SRAM).
 
 PSRAM is typically accessible through high-speed serial buses, and some ESP32 SoCs can communicate with PSRAM and map its contents into the CPU's virtual memory space through a memory management unit (MMU).
 
-In a simplified way, the relationship among PSRAM, the MMU and the CPU works as follows.
+In simplified terms, PSRAM, the MMU, and the CPU interact as follows:
 
-- Data is automatically copied from PSRAM to the data cache when the CPU accesses a memory position that is not currently in the cache.
-- When the CPU modifies data in the cache, the updated contents are written back to PSRAM.
+- When the CPU accesses uncached data, it is automatically loaded from PSRAM into the data cache.
+- When the CPU modifies cached data, the updated contents are written back to PSRAM.
 
 As of Zephyr v4.5, every PSRAM-capable ESP32 SoC series supported by Zephyr can use its PSRAM.
 
@@ -48,7 +48,7 @@ To know which ESP32 modules contain PSRAM, we have to understand the module nami
 | Flash size | N8       | 8 MB                |
 | PSRAM size | R8       | 8 MB                |
 
-If a module does not contain PSRAM, the R field is absent. The PSRAM interface also depends on the part. On ESP32-S3-WROOM-1 modules, for example, the R2 variants carry quad PSRAM while the R8 and R16 variants carry octal PSRAM, and the Zephyr configuration must match the part you have.
+If a module does not contain PSRAM, the R field is absent. The PSRAM interface also depends on the part number. On ESP32-S3-WROOM-1 modules, for example, the R2 variants carry quad PSRAM while the R8 and R16 variants carry octal PSRAM, and the Zephyr configuration must match your part number.
 
 Additional resources for deciphering product nomenclatures can be found in the chip datasheet and module datasheet of each series. For example, see the ESP32-S3 series [chip datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf#cd-series-nomenclature) and [module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf#subsection.1.2), or read the article [Espressif part numbers explained](/blog/2025/03/espressif-part-numbers-explained/).
 
