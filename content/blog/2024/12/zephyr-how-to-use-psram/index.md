@@ -78,7 +78,7 @@ I (esp_psram): Found 8MB PSRAM device
 I (esp_psram): Speed: 80MHz
 ```
 
-## Getting Started
+## What Is PSRAM?
 
 PSRAM stands for pseudo-static random-access memory. It is a type of dynamic random-access memory (DRAM) that includes additional circuitry to refresh its memory cells automatically, whereas conventional DRAM relies on an external memory controller for refresh. This additional circuitry keeps the cost of PSRAM close to that of DRAM while providing the ease of use of static random-access memory (SRAM).
 
@@ -88,97 +88,6 @@ In simplified terms, PSRAM, the MMU, and the CPU interact as follows:
 
 - When the CPU accesses uncached data, it is automatically loaded from PSRAM into the data cache.
 - When the CPU modifies cached data, the updated contents are written back to PSRAM.
-
-As of Zephyr v4.5, every PSRAM-capable ESP32 SoC series supported by Zephyr can use its PSRAM.
-
-| SoC series | PSRAM interface supported in Zephyr | Default PSRAM clock |
-|:-----------|:-----------------------------------:|:-------------------:|
-| ESP32      | Quad SPI                            | 40 MHz              |
-| ESP32-S2   | Quad SPI                            | 40 MHz              |
-| ESP32-S3   | Quad SPI or Octal SPI               | 40 MHz              |
-| ESP32-C5   | Quad SPI                            | 40 MHz              |
-| ESP32-C61  | Quad SPI                            | 40 MHz              |
-| ESP32-P4   | 16-line (hex)                       | 200 MHz             |
-
-## What Are ESP32 Modules and PSRAM?
-
-To know which ESP32 modules contain PSRAM, we have to understand the module naming nomenclature. As an example, let's look at the module whose name is [ESP32-S3-WROOM-1-N8R8](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf#page=3).
-
-| Field      | Contents | Meaning             |
-|:-----------|:--------:|:-------------------:|
-| SoC series | ESP32-S3 | ESP32-S3 SoC series |
-| Flash size | N8       | 8 MB                |
-| PSRAM size | R8       | 8 MB                |
-
-If a module does not contain PSRAM, the R field is absent. The PSRAM interface also depends on the part number. On ESP32-S3-WROOM-1 modules, for example, the R2 variants carry quad PSRAM while the R8 and R16 variants carry octal PSRAM, and the Zephyr configuration must match your part number.
-
-Additional resources for deciphering product nomenclatures can be found in the chip datasheet and module datasheet of each series. For example, see the ESP32-S3 series [chip datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf#cd-series-nomenclature) and [module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf#subsection.1.2), or read the article [Espressif part numbers explained](/blog/2025/03/espressif-part-numbers-explained/).
-
-## Using PSRAM with Custom ESP32 Hardware
-
-Although Espressif offers modules with PSRAM across various ESP32 SoC series, some projects need custom hardware to meet specific requirements, such as a larger PSRAM capacity or a different bus width, which affects the time for each memory operation and the overall data access speed. Other reasons unrelated to PSRAM may also lead to a custom design.
-
-On the ESP32-S2, ESP32-S3, ESP32-C5 and ESP32-C61, the PSRAM shares the data I/O and clock lines with the external flash memory and has its own chip-select line (for example, see the [ESP32-S3 Chip Datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf#cd-pins-mapping-flash)). On the ESP32-D0WD and ESP32-D2WD, the PSRAM shares the data lines with the flash but uses separate GPIOs for its clock and chip select. On the ESP32-PICO, the PSRAM also shares the clock with the flash, and only the chip select is separate. The datasheet of the respective SoC explains how to connect the PSRAM lines. On the ESP32-P4, the PSRAM sits in the chip package and uses a memory bus of its own, so there are no PSRAM lines to connect.
-
-Depending on the SoC, Zephyr accesses the PSRAM in quad, octal or 16-line mode, as shown in the table above. For per-SoC capacity and mapping limits, see [Constraints and Hazards](#constraints-and-hazards).
-
-## How to Set Up PSRAM in Zephyr
-
-### Boards with Preconfigured PSRAM Size
-
-Many Espressif boards already set the size. The table below lists Espressif boards in Zephyr v4.5 that declare a PSRAM. A few of them, such as `esp32_ethernet_kit` and `esp32s3_eye`, also enable `ESP_SPIRAM` by default.
-
-| Board target                                  | PSRAM size |
-|:----------------------------------------------|:----------:|
-| `esp32_devkitc/esp32/procpu`                  | 8 MB       |
-| `esp32_ethernet_kit/esp32/procpu`             | 8 MB       |
-| `esp_wrover_kit/esp32/procpu`                 | 8 MB       |
-| `esp32s2_devkitc`                             | 2 MB       |
-| `esp32s2_saola`                               | 2 MB       |
-| `esp32s3_box3/esp32s3/procpu`                 | 16 MB      |
-| `esp32s3_eye/esp32s3/procpu`                  | 8 MB       |
-| `esp32c5_devkitc/esp32c5/hpcore`              | 8 MB       |
-| `esp32c61_devkitc`                            | 2 MB       |
-| `esp32p4x_function_ev_board/esp32p4/hpcore`   | 32 MB      |
-
-The `esp32_devkitc` entry assumes the ESP32-DevKitC variant with an ESP32-WROVER-E module, because the variant with an ESP32-WROOM-32E module has no PSRAM, and only the lower 4 MB of the 8 MB part are mapped on the ESP32. The ESP32-P4X-Function-EV-Board carries 32 MB of in-package PSRAM, but the Zephyr v4.5 devicetree of `esp32p4x_function_ev_board` still declares only 8 MB, so declare 32 MB in an overlay to make all of it available to the application.
-
-For what happens when the declared PSRAM size does not match the hardware, see [Constraints and Hazards](#constraints-and-hazards).
-
-### Configure PSRAM with Kconfig
-
-The Kconfig options related to PSRAM are defined in [soc/espressif/common/Kconfig.spiram](https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/soc/espressif/common/Kconfig.spiram). The main options are described below.
-
-***ESP_SPIRAM*** enables support for the external PSRAM chip. It is disabled by default on most boards, so declaring the PSRAM in devicetree is not enough and the application must enable this option. When it is enabled, [SHARED_MULTI_HEAP](#using-psram-for-dynamic-memory-allocation) is enabled by default as well.
-
-***ESP_SPIRAM_HEAP_SIZE*** sets the size of the PSRAM region managed by the shared multi-heap. The default is 1 MB.
-
-***ESP_SPIRAM_MEMTEST*** runs a memory test on the PSRAM during initialization. It is disabled by default, and enabling it lengthens the boot time.
-
-***SPIRAM_MODE*** selects the interface mode of the PSRAM chip. `SPIRAM_MODE_QUAD` is the default on all SoCs except the ESP32-P4, `SPIRAM_MODE_OCT` is available only on the ESP32-S3, and `SPIRAM_MODE_HEX` is the only mode on the ESP32-P4.
-
-***SPIRAM_TYPE*** selects the type of PSRAM chip. Zephyr picks it from the PSRAM size declared in devicetree, so you normally do not need to set it.
-
-***SPIRAM_SPEED*** sets the PSRAM clock. Not every speed is available on every SoC, as the following table shows.
-
-| Value               | Clock speed | Availability                                                       |
-|:--------------------|:-----------:|:-------------------------------------------------------------------|
-| `SPIRAM_SPEED_20M`  | 20 MHz      | ESP32-S2 and ESP32-P4                                              |
-| `SPIRAM_SPEED_26M`  | 26 MHz      | ESP32-S2                                                           |
-| `SPIRAM_SPEED_40M`  | 40 MHz      | All SoCs except ESP32-P4 (default)                                 |
-| `SPIRAM_SPEED_80M`  | 80 MHz      | When the flash runs at 80 MHz, and on ESP32-P4                     |
-| `SPIRAM_SPEED_120M` | 120 MHz     | Quad mode on ESP32-S3 and ESP32-C5 with a 120 MHz flash            |
-| `SPIRAM_SPEED_200M` | 200 MHz     | ESP32-P4 (default)                                                 |
-
-***SPIRAM_FETCH_INSTRUCTIONS*** copies the instructions from flash to PSRAM during startup and executes them from there. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default.
-
-***SPIRAM_RODATA*** copies the read-only data from flash to PSRAM during startup. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default. The section [Running Code from PSRAM Instead of Flash](#running-code-from-psram-instead-of-flash) explains what enabling both options changes.
-
-***SPIRAM_ECC_ENABLE*** enables the error-correcting code of the memory SPI controller when accessing PSRAM. See [Constraints and Hazards](#constraints-and-hazards) for supported SoCs and the capacity reserved by ECC.
-
-***ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS*** takes a space-separated list of libraries or object files, such as `libapp.a` or `main.c.obj`, whose `.bss` sections are placed in PSRAM instead of internal RAM.
-
-On the ESP32, a few more options set the GPIOs used for the PSRAM clock, chip select and WP lines when they differ from the defaults of the ESP32-D0WD, ESP32-D2WD and ESP32-PICO chips.
 
 ## Choosing a Technique
 
@@ -693,7 +602,100 @@ memory		Status	Pool	Function alloc -> freed
 
 Comparing both sessions, the network packets and buffers of the first build come from internal RAM, at addresses such as `0x3fcb0d14` and `0x3fcafc1c`. In the second build they come from PSRAM, at addresses such as `0x3c096200` and `0x3c095108`. The build reports tell the same story. The internal data RAM used by static data drops from 193648 bytes to 167840 bytes, and the libc heap printed at boot grows from 200 kB to 225 kB. Enabling `ESP32_WIFI_NET_ALLOC_SPIRAM` therefore keeps the network buffers out of the precious internal SRAM and leaves more of it for the application.
 
-## Trying PSRAM on Other ESP32 SoCs
+## Reference
+
+### Supported SoC Series
+
+As of Zephyr v4.5, every PSRAM-capable ESP32 SoC series supported by Zephyr can use its PSRAM.
+
+| SoC series | PSRAM interface supported in Zephyr | Default PSRAM clock |
+|:-----------|:-----------------------------------:|:-------------------:|
+| ESP32      | Quad SPI                            | 40 MHz              |
+| ESP32-S2   | Quad SPI                            | 40 MHz              |
+| ESP32-S3   | Quad SPI or Octal SPI               | 40 MHz              |
+| ESP32-C5   | Quad SPI                            | 40 MHz              |
+| ESP32-C61  | Quad SPI                            | 40 MHz              |
+| ESP32-P4   | 16-line (hex)                       | 200 MHz             |
+
+### ESP32 Module Naming
+
+To know which ESP32 modules contain PSRAM, we have to understand the module naming nomenclature. As an example, let's look at the module whose name is [ESP32-S3-WROOM-1-N8R8](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf#page=3).
+
+| Field      | Contents | Meaning             |
+|:-----------|:--------:|:-------------------:|
+| SoC series | ESP32-S3 | ESP32-S3 SoC series |
+| Flash size | N8       | 8 MB                |
+| PSRAM size | R8       | 8 MB                |
+
+If a module does not contain PSRAM, the R field is absent. The PSRAM interface also depends on the part number. On ESP32-S3-WROOM-1 modules, for example, the R2 variants carry quad PSRAM while the R8 and R16 variants carry octal PSRAM, and the Zephyr configuration must match your part number.
+
+Additional resources for deciphering product nomenclatures can be found in the chip datasheet and module datasheet of each series. For example, see the ESP32-S3 series [chip datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf#cd-series-nomenclature) and [module datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf#subsection.1.2), or read the article [Espressif part numbers explained](/blog/2025/03/espressif-part-numbers-explained/).
+
+### Custom ESP32 Hardware
+
+Although Espressif offers modules with PSRAM across various ESP32 SoC series, some projects need custom hardware to meet specific requirements, such as a larger PSRAM capacity or a different bus width, which affects the time for each memory operation and the overall data access speed. Other reasons unrelated to PSRAM may also lead to a custom design.
+
+On the ESP32-S2, ESP32-S3, ESP32-C5 and ESP32-C61, the PSRAM shares the data I/O and clock lines with the external flash memory and has its own chip-select line (for example, see the [ESP32-S3 Chip Datasheet](https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf#cd-pins-mapping-flash)). On the ESP32-D0WD and ESP32-D2WD, the PSRAM shares the data lines with the flash but uses separate GPIOs for its clock and chip select. On the ESP32-PICO, the PSRAM also shares the clock with the flash, and only the chip select is separate. The datasheet of the respective SoC explains how to connect the PSRAM lines. On the ESP32-P4, the PSRAM sits in the chip package and uses a memory bus of its own, so there are no PSRAM lines to connect.
+
+Depending on the SoC, Zephyr accesses the PSRAM in quad, octal or 16-line mode, as shown in the table above. For per-SoC capacity and mapping limits, see [Constraints and Hazards](#constraints-and-hazards).
+
+### Boards with Preconfigured PSRAM Size
+
+Many Espressif boards already set the size. The table below lists Espressif boards in Zephyr v4.5 that declare a PSRAM. A few of them, such as `esp32_ethernet_kit` and `esp32s3_eye`, also enable `ESP_SPIRAM` by default.
+
+| Board target                                  | PSRAM size |
+|:----------------------------------------------|:----------:|
+| `esp32_devkitc/esp32/procpu`                  | 8 MB       |
+| `esp32_ethernet_kit/esp32/procpu`             | 8 MB       |
+| `esp_wrover_kit/esp32/procpu`                 | 8 MB       |
+| `esp32s2_devkitc`                             | 2 MB       |
+| `esp32s2_saola`                               | 2 MB       |
+| `esp32s3_box3/esp32s3/procpu`                 | 16 MB      |
+| `esp32s3_eye/esp32s3/procpu`                  | 8 MB       |
+| `esp32c5_devkitc/esp32c5/hpcore`              | 8 MB       |
+| `esp32c61_devkitc`                            | 2 MB       |
+| `esp32p4x_function_ev_board/esp32p4/hpcore`   | 32 MB      |
+
+The `esp32_devkitc` entry assumes the ESP32-DevKitC variant with an ESP32-WROVER-E module, because the variant with an ESP32-WROOM-32E module has no PSRAM, and only the lower 4 MB of the 8 MB part are mapped on the ESP32. The ESP32-P4X-Function-EV-Board carries 32 MB of in-package PSRAM, but the Zephyr v4.5 devicetree of `esp32p4x_function_ev_board` still declares only 8 MB, so declare 32 MB in an overlay to make all of it available to the application.
+
+For what happens when the declared PSRAM size does not match the hardware, see [Constraints and Hazards](#constraints-and-hazards).
+
+### Kconfig Options
+
+The Kconfig options related to PSRAM are defined in [soc/espressif/common/Kconfig.spiram](https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/soc/espressif/common/Kconfig.spiram). The main options are described below.
+
+***ESP_SPIRAM*** enables support for the external PSRAM chip. It is disabled by default on most boards, so declaring the PSRAM in devicetree is not enough and the application must enable this option. When it is enabled, [SHARED_MULTI_HEAP](#using-psram-for-dynamic-memory-allocation) is enabled by default as well.
+
+***ESP_SPIRAM_HEAP_SIZE*** sets the size of the PSRAM region managed by the shared multi-heap. The default is 1 MB.
+
+***ESP_SPIRAM_MEMTEST*** runs a memory test on the PSRAM during initialization. It is disabled by default, and enabling it lengthens the boot time.
+
+***SPIRAM_MODE*** selects the interface mode of the PSRAM chip. `SPIRAM_MODE_QUAD` is the default on all SoCs except the ESP32-P4, `SPIRAM_MODE_OCT` is available only on the ESP32-S3, and `SPIRAM_MODE_HEX` is the only mode on the ESP32-P4.
+
+***SPIRAM_TYPE*** selects the type of PSRAM chip. Zephyr picks it from the PSRAM size declared in devicetree, so you normally do not need to set it.
+
+***SPIRAM_SPEED*** sets the PSRAM clock. Not every speed is available on every SoC, as the following table shows.
+
+| Value               | Clock speed | Availability                                                       |
+|:--------------------|:-----------:|:-------------------------------------------------------------------|
+| `SPIRAM_SPEED_20M`  | 20 MHz      | ESP32-S2 and ESP32-P4                                              |
+| `SPIRAM_SPEED_26M`  | 26 MHz      | ESP32-S2                                                           |
+| `SPIRAM_SPEED_40M`  | 40 MHz      | All SoCs except ESP32-P4 (default)                                 |
+| `SPIRAM_SPEED_80M`  | 80 MHz      | When the flash runs at 80 MHz, and on ESP32-P4                     |
+| `SPIRAM_SPEED_120M` | 120 MHz     | Quad mode on ESP32-S3 and ESP32-C5 with a 120 MHz flash            |
+| `SPIRAM_SPEED_200M` | 200 MHz     | ESP32-P4 (default)                                                 |
+
+***SPIRAM_FETCH_INSTRUCTIONS*** copies the instructions from flash to PSRAM during startup and executes them from there. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default.
+
+***SPIRAM_RODATA*** copies the read-only data from flash to PSRAM during startup. It is available on the ESP32-S2 and ESP32-S3 and is disabled by default. The section [Running Code from PSRAM Instead of Flash](#running-code-from-psram-instead-of-flash) explains what enabling both options changes.
+
+***SPIRAM_ECC_ENABLE*** enables the error-correcting code of the memory SPI controller when accessing PSRAM. See [Constraints and Hazards](#constraints-and-hazards) for supported SoCs and the capacity reserved by ECC.
+
+***ESP_SPIRAM_BSS_RELOC_LIBS_AND_OBJS*** takes a space-separated list of libraries or object files, such as `libapp.a` or `main.c.obj`, whose `.bss` sections are placed in PSRAM instead of internal RAM.
+
+On the ESP32, a few more options set the GPIOs used for the PSRAM clock, chip select and WP lines when they differ from the defaults of the ESP32-D0WD, ESP32-D2WD and ESP32-PICO chips.
+
+### Trying PSRAM on Other ESP32 SoCs
 
 Zephyr provides the [spiram_test](https://github.com/zephyrproject-rtos/zephyr/tree/v4.5.0/samples/boards/espressif/spiram_test) sample, which allocates memory from both PSRAM and internal RAM and checks that both work. Its overlay declares a 2 MB PSRAM, the smallest size available, so it fits any board with PSRAM. The following commands build it for the boards it supports. The ESP32-S3 line enables octal mode for modules with octal PSRAM, such as the N8R8 used in this article. Drop that option on a module with quad PSRAM. The ESP32-C61 is not in the sample's test list, but the last command builds it for the ESP32-C61-DevKitC, and the sample also passes on an ESP32-C61 with 2 MB of in-package PSRAM.
 
@@ -713,11 +715,13 @@ The same Kconfig options work on every SoC, with a few differences.
 - On the ESP32, only 4 MB of PSRAM can be mapped at a time, so with an 8 MB part only the lower 4 MB are available to the heap.
 - `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` are available only on the ESP32-S2 and ESP32-S3.
 
+### Position-Independent Code (LLEXT)
+
+PSRAM can also hold external code compiled as position-independent code (PIC), which a loader places in PSRAM for execution. You can find more information about this approach in Zephyr's [Linkable Loadable Extensions (LLEXT)](https://docs.zephyrproject.org/4.5.0/services/llext/index.html) documentation.
+
 ## Final Thoughts
 
 Throughout this article, we explored several strategies for using PSRAM with Zephyr on ESP32 SoCs. We used it for dynamic memory allocation, placed static buffers and thread stacks in the memory map, ran code from PSRAM instead of flash, and let the Wi-Fi and network stacks keep their buffers there.
-
-PSRAM can also hold external code compiled as position-independent code (PIC), which a loader places in PSRAM for execution. You can find more information about this approach in Zephyr's [Linkable Loadable Extensions (LLEXT)](https://docs.zephyrproject.org/4.5.0/services/llext/index.html) documentation.
 
 ## References
 
