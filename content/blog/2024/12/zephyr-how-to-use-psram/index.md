@@ -6,7 +6,7 @@ showAuthor: false
 authors:
   - "marcio-ribeiro"
 tags: ["Zephyr", "PSRAM"]
-summary: "This article shows how to enable the external PSRAM available on many Espressif modules in Zephyr, and how to use it for dynamic allocation, static buffers, thread stacks, code execution and Wi-Fi buffers. It refers to Zephyr release v4.5."
+summary: "ESP32 SoCs include only a few hundred kilobytes of internal SRAM, and external PSRAM expands that for applications that need more memory. This article shows how to set that PSRAM up on Zephyr v4.5 so an application can place a heap, static buffers, thread stacks, code and read-only data, and Wi-Fi and network buffers in it, and explains the constraints of each placement."
 ---
 
 > [!NOTE]
