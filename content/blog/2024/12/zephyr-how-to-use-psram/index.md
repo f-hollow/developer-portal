@@ -16,6 +16,26 @@ Although ESP32 SoCs typically feature a few hundred kilobytes of internal SRAM, 
 
 We will explore this on Zephyr v4.5.0, with an ESP32-S3 board that has 8 MB of octal PSRAM. The article has three parts. First we enable PSRAM in Zephyr. Then we look at what can be placed in that memory: a heap, static buffers, thread stacks, code and read-only data fetched from PSRAM instead of flash, and the buffers of the Wi-Fi and network stacks. The last part is a reference for the hardware and the configuration.
 
+## Installing Zephyr
+
+To install Zephyr and the necessary tools, follow the [Zephyr Getting Started Guide](https://docs.zephyrproject.org/4.5.0/develop/getting_started/index.html). By the end of the process, you will have a command-line Zephyr development environment ready to build your application. Make sure every step finishes successfully.
+
+The Getting Started Guide sets up the current development version of Zephyr. To follow this article with the release it refers to, create the workspace from the `v4.5.0` tag instead.
+
+```sh
+west init -m https://github.com/zephyrproject-rtos/zephyr --mr v4.5.0 zephyrproject
+cd zephyrproject
+west update
+```
+
+The Espressif Wi-Fi and Bluetooth drivers depend on binary blobs that are not part of the Zephyr repository. Fetch them once with the following command, otherwise the Wi-Fi examples later in this article build without the Wi-Fi driver.
+
+```sh
+west blobs fetch hal_espressif
+```
+
+The examples in this article were built with Zephyr v4.5 and run on an ESP32-S3 board with an 8 MB octal PSRAM.
+
 ## Getting Started
 
 PSRAM stands for pseudo-static random-access memory. It is a type of dynamic random-access memory (DRAM) that includes additional circuitry to refresh its memory cells automatically, whereas conventional DRAM relies on an external memory controller for refresh. This additional circuitry keeps the cost of PSRAM close to that of DRAM while providing the ease of use of static random-access memory (SRAM).
@@ -133,26 +153,6 @@ On the ESP32, a few more options set the GPIOs used for the PSRAM clock, chip se
 ### Use the PSRAM Snippets
 
 Zephyr v4.5 also provides snippets that apply common PSRAM settings through the `-S` option of `west build`. The `espressif-psram-2M`, `espressif-psram-4M` and `espressif-psram-8M` snippets declare the PSRAM size and enable `ESP_SPIRAM`. The `espressif-psram-reloc` snippet enables `ESP_SPIRAM`, `SPIRAM_FETCH_INSTRUCTIONS` and `SPIRAM_RODATA` but declares no size. The `espressif-psram-wifi` snippet enables both Wi-Fi PSRAM options described later in this article, but it neither enables `ESP_SPIRAM` nor declares a size. Combine either of them with a size snippet, as the `hello_world` example later in this article does. The snippets do not select the PSRAM mode or speed, so add those options on the command line when your module needs them.
-
-## Installing Zephyr
-
-To install Zephyr and the necessary tools, follow the [Zephyr Getting Started Guide](https://docs.zephyrproject.org/4.5.0/develop/getting_started/index.html). By the end of the process, you will have a command-line Zephyr development environment ready to build your application. Make sure every step finishes successfully.
-
-The Getting Started Guide sets up the current development version of Zephyr. To follow this article with the release it refers to, create the workspace from the `v4.5.0` tag instead.
-
-```sh
-west init -m https://github.com/zephyrproject-rtos/zephyr --mr v4.5.0 zephyrproject
-cd zephyrproject
-west update
-```
-
-The Espressif Wi-Fi and Bluetooth drivers depend on binary blobs that are not part of the Zephyr repository. Fetch them once with the following command, otherwise the Wi-Fi examples later in this article build without the Wi-Fi driver.
-
-```sh
-west blobs fetch hal_espressif
-```
-
-The examples in this article were built with Zephyr v4.5 and run on an ESP32-S3 board with an 8 MB octal PSRAM.
 
 ## Using PSRAM for Dynamic Memory Allocation
 
