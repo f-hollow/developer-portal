@@ -139,11 +139,11 @@ jobs:
                 core.info(`No article list available: ${error.message}`);
               }
 
-              const heading = '🎉 A preview for this PR is available at:';
+              const heading = '✨ **Preview root:**';
               const lines = [`${heading} ${baseUrl}`];
 
               if (articles.length) {
-                lines.push('', '**Added or updated:**', '');
+                lines.push('', '📝 **Added or updated:**', '');
                 for (const path of articles.slice(0, maxArticles)) {
                   lines.push(`- [${path.replace(/\/$/, '')}](${baseUrl}${path})`);
                 }
@@ -155,8 +155,8 @@ jobs:
               lines.push(
                 '',
                 '> [!WARNING]',
-                ">This link is **for review only** and will expire after merge. " +
-                  "Don't share it publicly."
+                ">Preview links **expire after merge**. " +
+                  "Don't share them publicly."
               );
 
               // Define the comment body

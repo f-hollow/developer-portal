@@ -58,7 +58,7 @@ jobs:
 
             // Loop through comments and delete those matching a specific condition
             for (const comment of comments.data) {
-              if (comment.body.includes("🎉 A preview for this PR is available at:")) {
+              if (comment.body.includes("Preview links **expire after merge**.")) {
                 await github.rest.issues.deleteComment({
                   owner: context.repo.owner,
                   repo: context.repo.repo,
